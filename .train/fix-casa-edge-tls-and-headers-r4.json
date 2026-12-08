@@ -1,0 +1,26 @@
+{
+  "branch": "fix/casa-edge-tls-and-headers-r4",
+  "packages": ["api", "server"],
+  "suites": [
+    "packages/server/test/bundlesRedirect.test.ts",
+    "packages/server/test/gracefulShutdown.test.ts",
+    "packages/server/test/htmlCacheControl.test.ts",
+    "packages/server/test/keepAliveTimeouts.test.ts",
+    "packages/server/test/localStrategy.test.ts",
+    "packages/server/test/rawBody.test.ts",
+    "packages/server/test/requestIdHeader.test.ts",
+    "packages/server/test/requestLogging.test.ts",
+    "packages/server/test/responseCompression.test.ts",
+    "packages/server/test/sessionCacheBuildBoundary.test.ts",
+    "packages/server/test/sessionCookie.test.ts",
+    "packages/server/test/socketHandshakeRefusal.test.ts"
+  ],
+  "removes": [],
+  "section": {
+    "heading": "## Pages — every page is sent with its security headers",
+    "text": "- **Every page is sent with its security headers.** The server adds the headers a browser uses to keep a page to its own site, on every page it serves.",
+    "smoke": [
+      "- About 2 minutes, NOT RUN: open N3XA in a new tab, sign in, and open a thought with a picture and a chat. Expect: every page loads, the picture shows, and nothing is missing or blocked."
+    ]
+  }
+}
