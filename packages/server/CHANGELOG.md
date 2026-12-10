@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [3.13.0](https://github.com/proteinjs/server/compare/@proteinjs/server@3.12.2...@proteinjs/server@3.13.0) (2026-12-10)
+
+
+### Features
+
+* **server:** every response carries its security headers from one owner on the http server itself — the socket transport's answers and the WebSocket upgrade included; the https redirect names the declared origin ([720f8ae](https://github.com/proteinjs/server/commit/720f8ae7a9363b02ead55e7d306708fe7199bb42))
+
+
+
+
+
 ## [3.12.2](https://github.com/proteinjs/server/compare/@proteinjs/server@3.12.1...@proteinjs/server@3.12.2) (2026-11-24)
 
 

@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [3.7.0](https://github.com/brentbahry/server/compare/@proteinjs/server-api@3.6.0...@proteinjs/server-api@3.7.0) (2026-12-10)
+
+
+### Features
+
+* **server:** every response carries its security headers from one owner on the http server itself — the socket transport's answers and the WebSocket upgrade included; the https redirect names the declared origin ([720f8ae](https://github.com/brentbahry/server/commit/720f8ae7a9363b02ead55e7d306708fe7199bb42))
+
+
+
+
+
 # [3.6.0](https://github.com/brentbahry/server/compare/@proteinjs/server-api@3.5.0...@proteinjs/server-api@3.6.0) (2026-10-10)
 
 
