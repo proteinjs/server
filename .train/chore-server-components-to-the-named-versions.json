@@ -25,5 +25,6 @@
     "packages/server/test/socketHandshakeRefusal.test.ts",
     "packages/server/test/socketMaxPayload.test.ts"
   ],
-  "removes": []
+  "removes": [],
+  "notes": "A version step of outside components that nobody meets, so this manifest carries no section. socket.io-parser also moves by name in packages/server's lock, from 4.2.4 to 4.2.7, with its own debug (4.3.5 to 4.4.3) and its own ms (2.1.2 to 2.1.3)."
 }
