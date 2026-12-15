@@ -105,7 +105,7 @@ export type ResponseSeams = {
  * OUTSIDE BY CONSTRUCTION — an answer a library writes by itself, with no `request` event and no
  * hook: no listener is handed anything to stamp, and none of these carries a header of ours. Each
  * is a fixed status line with a fixed body or none, and echoes nothing of the request. Read in the
- * installed sources (node 22, engine.io 6.5.5, ws 8.17.1):
+ * installed sources (node 22, engine.io 6.6.13, ws 8.23.2):
  *  - node's http server, straight onto the raw socket, to a request it cannot read, too large or too
  *    slow: a bare 400, 431 (the headers past their limit), 413 (a chunk's extensions past theirs)
  *    and 408 (`headersTimeout`, `requestTimeout`) — lib/_http_server.js `socketOnError`, taken only
@@ -115,12 +115,14 @@ export type ResponseSeams = {
  *    417 to an `Expect` it does not know (taken only when nothing listens for `checkExpectation`),
  *    the interim `100 Continue` ahead of an answer that IS covered, and a 503 past
  *    `maxRequestsPerSocket`, which this server never sets;
- *  - engine.io's refused upgrade (an unknown transport or session id, a bad handshake): a 400 with
- *    one of its own fixed messages — build/server.js `abortUpgrade` (its `allowRequest` option, the
- *    one seam that would put a consumer's words in that body, is not set);
+ *  - engine.io's refused upgrade (an unknown transport or session id, a bad handshake, a protocol
+ *    version that is not its session's): a 400 with one of its own fixed messages — build/server.js
+ *    `abortUpgrade` (its `allowRequest` option, the one seam that would put a consumer's words in
+ *    that body, is not set);
  *  - ws's refused handshake (a method, an Upgrade, a Sec-WebSocket-Key, -Version, -Protocol or
- *    -Extensions header it does not take): a 405 or 400 with its own fixed message, and a 503 once
- *    it is closing — lib/websocket-server.js `abortHandshake`.
+ *    -Extensions header it does not take): a 405 or 400 with its own fixed message — the refusal of
+ *    a version also names the versions it takes, in a fixed `Sec-WebSocket-Version` header of its
+ *    own — and a 503 once it is closing — lib/websocket-server.js `abortHandshake`.
  * An upgrade on any other path is closed by engine.io with no answer at all. No wrapper stands on a
  * raw socket's write and no `clientError` or `checkExpectation` handler is registered: rewriting
  * bytes another library writes, for answers whose bodies are fixed strings, buys nothing. A library
