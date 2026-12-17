@@ -1,0 +1,37 @@
+{
+  "branch": "fix/a-routed-answer-with-no-body-keeps-its-status",
+  "packages": ["server"],
+  "suites": [
+    "packages/server/test/ClientAddress.test.ts",
+    "packages/server/test/RedactedUrl.test.ts",
+    "packages/server/test/bundlesRedirect.test.ts",
+    "packages/server/test/bundlesUrl.test.ts",
+    "packages/server/test/gracefulShutdown.test.ts",
+    "packages/server/test/holdSeam.test.ts",
+    "packages/server/test/htmlCacheControl.test.ts",
+    "packages/server/test/keepAliveTimeouts.test.ts",
+    "packages/server/test/localStrategy.test.ts",
+    "packages/server/test/rawBody.test.ts",
+    "packages/server/test/reactAppBoot.test.ts",
+    "packages/server/test/reactAppBundlesUrl.test.ts",
+    "packages/server/test/reactAppHeadTags.test.ts",
+    "packages/server/test/reactAppHotUpdate.test.ts",
+    "packages/server/test/requestIdHeader.test.ts",
+    "packages/server/test/requestLogging.test.ts",
+    "packages/server/test/responseCompression.test.ts",
+    "packages/server/test/sessionCacheBuildBoundary.test.ts",
+    "packages/server/test/sessionCookie.test.ts",
+    "packages/server/test/sessionDataRequestBoundary.test.ts",
+    "packages/server/test/socketHandshakeRefusal.test.ts",
+    "packages/server/test/socketMaxPayload.test.ts"
+  ],
+  "removes": [],
+  "section": {
+    "heading": "## Pages — a page that sends you on to another page always takes you there",
+    "text": "- **A page that sends you on.** When a page answers by sending your browser on to another page you now always arrive there, where a browser that was signed in could now and then be told the page was not found.",
+    "smoke": [
+      "- About 7 minutes, NOT RUN: Sign in, leave the page open with nothing pressed for six minutes, then open a link that sends you on to another page: you arrive at that page, never at one that says not found."
+    ]
+  },
+  "notes": "One package. (1) The session package, express-session, moves from 1.17.1 to 1.17.2 in packages/server/package.json, exact as every runtime line there is; the lock is written by npm and moves that entry, a cookie 0.4.1 of its own under it and its safe-buffer 5.2.0 to 5.2.1, and nothing else. 1.17.2 is the smallest version whose patch of res.end always commits the headers: an answer that ends with no body, for a request whose session store answers its touch or its save after real time, now goes out with the status and the Location its route set. (2) wrapRoute takes one read once a route has returned: where nothing has been sent and the client has not left, it writes one line at error that holds the route's declared path and its method, never the address that was asked. Such a route is answered by express's own not-found as before; no answer changes. Cases in the two suites that already boot the fixture: sessionCookie reads the answer on a kept-alive connection, requestLogging reads the line; the fixture gains two routed paths and a delay on its store's touch. No suite file is added. A consumer that declares express-session itself, for a store that extends its Store, moves its own line to 1.17.2 in step so that its tree holds one copy. Needs first: nothing, it is cut on main. Held: nothing published."
+}
