@@ -38,6 +38,13 @@ import { ChildProcess, spawn } from 'child_process';
  * every line it writes, no user; a line written in front of its route carries no request's context;
  * and the same when the POST arrives while the previous request's route still awaits (pipelined).
  *
+ * A route that returns with nothing sent: `wrapRoute` hands every routed request on once its route
+ * has returned, so a route that returned without answering is answered by express's own not-found,
+ * and nothing said which route it was. The request log writes one line at error for it, holding the
+ * route's declared path and its method (never the address that was asked), while its asker still
+ * waits. A route that answered writes none — an answer with no body whose end the session
+ * middleware still holds for its store included — and neither does one whose asker went away.
+ *
  * Asserted through the front door: the fixture runs with request logging on (its served shape),
  * the suite drives the routes and reads the process's stdout.
  */
@@ -437,6 +444,60 @@ describe('a session-less POST after a health check on one keep-alive connection:
   }, 30000);
 });
 
+describe('a route that returns with nothing sent is named in one line at error', () => {
+  const https = { 'X-Forwarded-Proto': 'https' };
+  let fixture: Fixture | undefined;
+
+  afterEach(async () => {
+    if (fixture && fixture.child.exitCode === null && fixture.child.signalCode === null) {
+      fixture.child.kill('SIGKILL');
+      await fixture.exited.catch(() => undefined);
+    }
+    fixture = undefined;
+  });
+
+  it('a routed path that returns without answering gets the not-found as before and one error line holding its declared path and method; a route that answers writes none, and neither does one whose asker went away', async () => {
+    // The store answers a touch a quarter of a second later, as one that writes to a database does.
+    fixture = await startFixture({ FIXTURE_LOG_LINE_CONTEXT: '1', FIXTURE_SESSION_TOUCH_DELAY_MS: '250' });
+    // Every line the process has written at error, read after each step below: this one alone, for
+    // the route's DECLARED path and its method.
+    const theOneLine = ['[Server] {"path":"/unanswered-route","method":"get"}'];
+
+    // The route returns with nothing sent while its asker waits: express's own not-found answers, as
+    // before, and the process names the route — not the address that was asked (it carried a query).
+    const fallenThrough = await request(fixture.port, '/unanswered-route?step=2', https);
+    expect(fallenThrough.status).toBe(404);
+    await fixture.waitForLine(/Finished \/unanswered-route\?step=<redacted> \{/m);
+    expect(markerReads(fixture.stdout(), 'ERROR_LINE')).toEqual(theOneLine);
+
+    // A route that answers writes none: a page, and an answer with no body whose session write is
+    // due — the session middleware holds its end until the store has answered, and it has answered.
+    const page = await request(fixture.port, '/some-page', https);
+    expect(page.status).toBe(200);
+    const cookie = await sessionCookie(fixture.port);
+    await requestThenLetGo(fixture.port, '/no-body-route', { ...https, Cookie: cookie }, 2000);
+    await fixture.waitForLine(/Finished \/some-page \{/m);
+    await fixture.waitForLine(/Finished \/no-body-route \{/m);
+    expect(markerReads(fixture.stdout(), 'ERROR_LINE')).toEqual(theOneLine);
+
+    // An asker who went away while the route was still at work is not waiting on an answer: the
+    // route returns with nothing sent, and no line is written for it.
+    const socket = net.connect(fixture.port, '127.0.0.1');
+    await new Promise<void>((resolve, reject) => {
+      socket.once('connect', resolve);
+      socket.once('error', reject);
+    });
+    socket.write('GET /unanswered-route?until=gone HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Forwarded-Proto: https\r\n\r\n');
+    try {
+      await fixture.waitForLine(/Started \/unanswered-route\?until=<redacted>$/m);
+    } finally {
+      socket.destroy();
+    }
+    await fixture.waitForLine(/Finished \/unanswered-route\?until=<redacted> \{/m);
+    expect(markerReads(fixture.stdout(), 'ERROR_LINE')).toEqual(theOneLine);
+  }, 30000);
+});
+
 /**
  * What the fixture's log writer stamped beside each log line whose text is exactly `line`
  * (its LOG_LINE_CONTEXT marker): `request=… | user=… | session=…`, one entry per write.
@@ -600,6 +661,35 @@ function request(
       res.on('error', reject);
     });
     req.on('error', reject);
+  });
+}
+
+/**
+ * One request on a kept-alive connection, as a browser holds one, let go when its answer ends or
+ * after `withinMs`, whichever comes first: for an ask whose answer the case does not read, so the
+ * case never waits on it longer than that (`request` above answers only at an answer's end).
+ */
+function requestThenLetGo(
+  port: number,
+  requestPath: string,
+  headers: Record<string, string>,
+  withinMs: number
+): Promise<void> {
+  const agent = new http.Agent({ keepAlive: true });
+  return new Promise((resolve) => {
+    const letGo = () => {
+      clearTimeout(timer);
+      req.destroy();
+      agent.destroy();
+      resolve();
+    };
+    const req = http.get({ host: '127.0.0.1', port, path: requestPath, agent, headers }, (res) => {
+      res.on('end', letGo);
+      res.on('error', letGo);
+      res.resume();
+    });
+    req.on('error', letGo);
+    const timer = setTimeout(letGo, withinMs);
   });
 }
 

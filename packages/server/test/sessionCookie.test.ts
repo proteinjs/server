@@ -19,6 +19,12 @@ import { ChildProcess, spawn } from 'child_process';
  * - `Secure` — the fixture runs the prod shape (no DEVELOPMENT), where cookies are marked
  *   Secure and only issued on connections the server considers secure (trust proxy 1 +
  *   X-Forwarded-Proto, the load-balancer topology).
+ *
+ * A request that carries that cookie is answered as its route answered it. The session middleware
+ * holds the end of such an answer until its store has answered the touch — after real time, where a
+ * store's touch is a write to a database — and an answer that ends with no body (a redirect written
+ * by hand) still goes out with the status and the Location its route set, and ends. Read on the
+ * wire, on a kept-alive connection as a browser holds one.
  */
 const packageRoot = path.join(__dirname, '..');
 const fixturePath = path.join(__dirname, 'fixture', 'gracefulShutdownServer.js');
@@ -65,13 +71,40 @@ describe('session cookie attributes', () => {
   }, 30000);
 });
 
+describe('an answer to a request that carries a live session', () => {
+  const https = { 'X-Forwarded-Proto': 'https' };
+  let fixture: Fixture | undefined;
+
+  afterEach(async () => {
+    if (fixture && fixture.child.exitCode === null && fixture.child.signalCode === null) {
+      fixture.child.kill('SIGKILL');
+      await fixture.exited.catch(() => undefined);
+    }
+    fixture = undefined;
+  });
+
+  it('a routed answer with no body, where the session store answers its touch after real time, reads on the wire the status the route set and its Location, and ends', async () => {
+    // The store answers a touch a quarter of a second later, as one that writes to a database does.
+    fixture = await startFixture({ FIXTURE_SESSION_TOUCH_DELAY_MS: '250' });
+
+    // A live session: minted through the front door, then carried by the next request, so the
+    // session middleware touches the store at that request's end.
+    const minted = await request(fixture.port, '/session-cookie', https);
+    const cookie = minted.setCookie.find((value) => value.startsWith('connect.sid='))!.split(';')[0];
+
+    const answer = await requestAsItArrives(fixture.port, '/no-body-route', { ...https, Cookie: cookie }, 2000);
+    expect(answer).toEqual({ status: 303, location: '/landing-page', ended: true });
+  }, 30000);
+});
+
 type Fixture = {
   child: ChildProcess;
   port: number;
   exited: Promise<{ code: number | null; signal: NodeJS.Signals | null }>;
 };
 
-async function startFixture(): Promise<Fixture> {
+/** @param fixtureEnv the fixture's own switches (FIXTURE_*), on top of the scrubbed environment. */
+async function startFixture(fixtureEnv: Record<string, string> = {}): Promise<Fixture> {
   const port = await ephemeralPort();
   // Scrub the env vars startServer reads (dev machines export some of these): the fixture's
   // behavior must come from its own config only — DEVELOPMENT in particular would drop the
@@ -83,7 +116,7 @@ async function startFixture(): Promise<Fixture> {
   delete env.HMR_PORT;
   const child = spawn(process.execPath, [fixturePath], {
     cwd: packageRoot,
-    env: { ...env, FIXTURE_PORT: String(port) },
+    env: { ...env, ...fixtureEnv, FIXTURE_PORT: String(port) },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let output = '';
@@ -123,6 +156,45 @@ function request(
       res.on('error', reject);
     });
     req.on('error', reject);
+  });
+}
+
+/**
+ * One request on a kept-alive connection, as a browser holds one, read as it arrives: the status and
+ * the Location off the answer's first line, and whether the answer has ended within `withinMs` of
+ * the ask. (`request` above answers only at an answer's end, so it cannot read one as it arrives.)
+ */
+function requestAsItArrives(
+  port: number,
+  requestPath: string,
+  headers: Record<string, string>,
+  withinMs: number
+): Promise<{ status: number; location: string | undefined; ended: boolean }> {
+  const agent = new http.Agent({ keepAlive: true });
+  return new Promise((resolve, reject) => {
+    let status = 0;
+    let location: string | undefined;
+    const settle = (ended: boolean) => {
+      clearTimeout(timer);
+      req.destroy();
+      agent.destroy();
+      resolve({ status, location, ended });
+    };
+    const req = http.get({ host: '127.0.0.1', port, path: requestPath, agent, headers }, (res) => {
+      status = res.statusCode ?? 0;
+      location = res.headers.location;
+      res.on('end', () => settle(true));
+      res.on('error', () => settle(false));
+      res.resume();
+    });
+    req.on('error', (error) => {
+      if (status) {
+        settle(false);
+      } else {
+        reject(error);
+      }
+    });
+    const timer = setTimeout(() => settle(false), withinMs);
   });
 }
 

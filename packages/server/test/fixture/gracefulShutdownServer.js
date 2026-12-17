@@ -28,6 +28,9 @@
  *                            metadata and the session data read where the line is written (the
  *                            writer below, registered by reflection). Off by default: the other
  *                            suites count the process's lines as served.
+ *   ERROR_LINE <[logger]> <object> — under the same switch: beside every line the process logs at
+ *                            error, the logger's name and the line's own object as JSON — what a
+ *                            consumer's writer files as an error
  *   BEFORE_ROUTE_CONTEXT <path> request=<…> user=<…> session=<…>
  *                          — the same read from the consumer's beforeRequest seam: a line written
  *                            in front of the routes, before the request has metadata of its own
@@ -50,6 +53,10 @@
  * so /static/gracefulShutdownServer.js answers file bytes. FIXTURE_PAGES (JSON) is the deployment's
  * ServerConfig.pages — frame ancestors, Strict-Transport-Security, Permissions-Policy, the
  * Content-Security-Policy — and FIXTURE_ORIGIN its ServerConfig.origin, the https redirect's target.
+ *
+ * Also serves the routed answers with no body: GET /no-body-route ends 303 with a Location and no
+ * body, and GET /unanswered-route returns with nothing sent (with `?until=gone`, once the client has
+ * left). FIXTURE_SESSION_TOUCH_DELAY_MS makes the session store answer its touch after that long.
  *
  * Also serves the local-strategy suite: /served, a route any request reaches (one carrying the
  * strategy's `username` + `password` fields included), and /local-strategy, a consumer route
@@ -126,6 +133,33 @@ register('@proteinjs/server-api/Route', 'slowRoute', {
     const ms = Number(request.query.ms ?? 3000);
     await new Promise((resolve) => setTimeout(resolve, ms));
     response.status(200).send('slow-route-done');
+  },
+});
+
+/**
+ * A ROUTED answer with no body: `GET /no-body-route` answers 303 with a Location and ends there — a
+ * redirect written by hand, the shape of a callback that sends the browser on to its landing page.
+ */
+register('@proteinjs/server-api/Route', 'noBodyRoute', {
+  path: '/no-body-route',
+  method: 'get',
+  onRequest: async (request, response) => {
+    response.status(303).set('Location', '/landing-page').end();
+  },
+});
+
+/**
+ * A ROUTED path that returns without answering: `GET /unanswered-route` resolves with nothing sent,
+ * so the request goes on to express's own not-found. With `?until=gone` it returns only once the
+ * client has left (the response closed): a route still at work when its asker went away.
+ */
+register('@proteinjs/server-api/Route', 'unansweredRoute', {
+  path: '/unanswered-route',
+  method: 'get',
+  onRequest: async (request, response) => {
+    if (request.query.until === 'gone' && !response.destroyed) {
+      await new Promise((resolve) => response.once('close', resolve));
+    }
   },
 });
 
@@ -284,6 +318,9 @@ register('@proteinjs/logger/DefaultLogWriter', 'contextLogWriter', {
     }
     const prefix = log.loggerName ? `[${log.loggerName}] ` : '';
     console.log(`LOG_LINE_CONTEXT ${prefix}${log.message} | ${contextHere()}`);
+    if (log.logLevel === 'error') {
+      console.log(`ERROR_LINE ${prefix}${JSON.stringify(log.obj ?? null)}`);
+    }
   },
 });
 
@@ -307,6 +344,16 @@ sessionStore.get = (sessionId, callback) => {
   console.log(`SESSION_READ_METADATA ${metadataHere()}`);
   readSession(sessionId, callback);
 };
+// A store that answers its touch after real time — the shape of a store whose touch is a write to a
+// database — when a suite sets the delay (FIXTURE_SESSION_TOUCH_DELAY_MS). Unset, the stock store
+// answers on its own next turn.
+const sessionTouchDelayMs = Number(process.env.FIXTURE_SESSION_TOUCH_DELAY_MS ?? 0);
+if (sessionTouchDelayMs > 0) {
+  const touchSession = sessionStore.touch.bind(sessionStore);
+  sessionStore.touch = (sessionId, session, callback) => {
+    setTimeout(() => touchSession(sessionId, session, callback), sessionTouchDelayMs);
+  };
+}
 
 /** /parked-page's held dispatch (its beforeRequest `next`), until a `release` request runs it. */
 let parkedDispatch;

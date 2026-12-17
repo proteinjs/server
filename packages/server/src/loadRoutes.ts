@@ -137,6 +137,16 @@ function wrapRoute(route: Route, config: ServerConfig) {
     // Run route
     try {
       await route.onRequest(request, response);
+      // A route that has returned is expected to have answered. One that returned with nothing sent,
+      // while its asker still waits, is answered next by express's own not-found (the `next()` below
+      // hands the request on): this line names the route, by its declared path and its method, the
+      // day that happens.
+      if (!response.headersSent && !response.destroyed) {
+        logger.error({
+          message: `A route returned with nothing sent`,
+          obj: { path: route.path, method: route.method },
+        });
+      }
     } catch (error) {
       console.error(error);
     }
