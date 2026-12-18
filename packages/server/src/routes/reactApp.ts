@@ -20,10 +20,6 @@ export const createReactApp = (serverConfig: ServerConfig) => {
     path: '*',
     method: 'get' as 'get',
     onRequest: async (request: any, response: any): Promise<void> => {
-      if (request.path.startsWith('/static')) {
-        return;
-      }
-
       if (!(serverConfig.staticContent?.bundlePaths || serverConfig.staticContent?.bundlesDir)) {
         throw new Error(`ServerConfig.bundlePath or ServerConfig.bundlesDir must be provided to serve a react app`);
       }

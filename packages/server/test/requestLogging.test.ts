@@ -43,7 +43,9 @@ import { ChildProcess, spawn } from 'child_process';
  * and nothing said which route it was. The request log writes one line at error for it, holding the
  * route's declared path and its method (never the address that was asked), while its asker still
  * waits. A route that answered writes none — an answer with no body whose end the session
- * middleware still holds for its store included — and neither does one whose asker went away.
+ * middleware still holds for its store included — and neither does one whose asker went away. A
+ * file the static folder does not hold is no route's to answer: the default page route is never
+ * handed a path that begins with /static, and no line is written for it.
  *
  * Asserted through the front door: the fixture runs with request logging on (its served shape),
  * the suite drives the routes and reads the process's stdout.
@@ -495,6 +497,24 @@ describe('a route that returns with nothing sent is named in one line at error',
     }
     await fixture.waitForLine(/Finished \/unanswered-route\?until=<redacted> \{/m);
     expect(markerReads(fixture.stdout(), 'ERROR_LINE')).toEqual(theOneLine);
+  }, 30000);
+
+  it('a file under /static that the static folder does not hold gets the not-found and no line at error: the default page route is never handed it', async () => {
+    fixture = await startFixture({ FIXTURE_LOG_LINE_CONTEXT: '1' });
+
+    // The control, asked first: on this process a route that returns with nothing sent writes its line.
+    const fallenThrough = await request(fixture.port, '/unanswered-route', https);
+    expect(fallenThrough.status).toBe(404);
+    const missing = await request(fixture.port, '/static/no-such-file.js', https);
+    expect(missing.status).toBe(404);
+    // The after-request seam runs behind the routes: once it has printed for this ask, both asks have
+    // written every line they will. The control's line alone: the missing file wrote none.
+    await fixture.waitForLine(/^SESSION_OWN \/static\/no-such-file\.js /m);
+    expect(markerReads(fixture.stdout(), 'ERROR_LINE')).toEqual([
+      '[Server] {"path":"/unanswered-route","method":"get"}',
+    ]);
+    // No route's wrapper ran for it: the seam behind the routes reads no request's session data.
+    expect(markerReads(fixture.stdout(), 'SESSION_OWN /static/no-such-file.js')).toEqual(['none']);
   }, 30000);
 });
 

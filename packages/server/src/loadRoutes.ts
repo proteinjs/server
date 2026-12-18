@@ -64,7 +64,7 @@ export function loadDefaultStarRoute(routes: Route[], server: express.Express, c
 
   if (!starRouteSpecified && (config.staticContent?.bundlePaths || config.staticContent?.bundlesDir)) {
     const reactApp = createReactApp(config);
-    server[reactApp.method](reactApp.path, wrapRoute(reactApp, config));
+    server[reactApp.method](reactApp.path, pagesOnly, wrapRoute(reactApp, config));
   }
 }
 
@@ -251,6 +251,20 @@ function shouldLogRequest(request: express.Request, config: ServerConfig) {
   }
 
   return true;
+}
+
+/**
+ * Stands in front of the default page route. A path that begins with /static is never a page: the
+ * page route is never handed one, and what the static router did not answer goes on to express's
+ * own not-found.
+ */
+function pagesOnly(request: express.Request, _response: express.Response, next: express.NextFunction) {
+  if (request.path.startsWith('/static')) {
+    next('route');
+    return;
+  }
+
+  next();
 }
 
 function setRequestTimeout(request: express.Request, config: ServerConfig, requestNumber: number, loggedUrl: string) {
