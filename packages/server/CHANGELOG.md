@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.13.1](https://github.com/proteinjs/server/compare/@proteinjs/server@3.13.0...@proteinjs/server@3.13.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **server:** a routed answer with no body keeps its status ([321e63d](https://github.com/proteinjs/server/commit/321e63d52d78655214f089da07373a3ffa150ada))
+* **server:** the default page route is never handed a path that begins with /static ([f560e56](https://github.com/proteinjs/server/commit/f560e56646b28859b181ec641c38c7336d41f037))
+
+
+
+
+
 # [3.13.0](https://github.com/proteinjs/server/compare/@proteinjs/server@3.12.2...@proteinjs/server@3.13.0) (2026-12-10)
 
 
